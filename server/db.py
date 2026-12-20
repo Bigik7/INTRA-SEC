@@ -900,15 +900,41 @@ class Database:
                 conn.execute(f"UPDATE agent_commands SET status = 'sent' WHERE id IN ({placeholders})", ids)
             return [self._row_to_command(r) for r in rows]
 
-    def complete_command(self, command_id: int, status: str, result_message: str) -> dict[str, Any] | None:
-        now = utc_now_iso()
+    def get_command(self, command_id: int) -> dict[str, Any] | None:
         with self.connect() as conn:
-            conn.execute(
-                "UPDATE agent_commands SET status = ?, result_message = ?, completed_at = ? WHERE id = ?",
-                (status, result_message, now, command_id),
-            )
             row = conn.execute("SELECT * FROM agent_commands WHERE id = ?", (command_id,)).fetchone()
             return self._row_to_command(row) if row else None
+
+    def complete_command(
+        self,
+        command_id: int,
+        status: str,
+        result_message: str,
+        machine_id: int | None = None,
+    ) -> dict[str, Any] | None:
+        now = utc_now_iso()
+        with self.connect() as conn:
+            if machine_id is None:
+                conn.execute(
+                    "UPDATE agent_commands SET status = ?, result_message = ?, completed_at = ? WHERE id = ?",
+                    (status, result_message, now, command_id),
+                )
+            else:
+                conn.execute(
+                    """
+                    UPDATE agent_commands
+                    SET status = ?, result_message = ?, completed_at = ?
+                    WHERE id = ? AND machine_id = ?
+                    """,
+                    (status, result_message, now, command_id, machine_id),
+                )
+            row = conn.execute("SELECT * FROM agent_commands WHERE id = ?", (command_id,)).fetchone()
+            if not row:
+                return None
+            command = self._row_to_command(row)
+            if machine_id is not None and command.get("machine_id") != machine_id:
+                return None
+            return command
 
     def list_commands(self, machine_id: int | None = None, limit: int = 100) -> list[dict[str, Any]]:
         query = "SELECT * FROM agent_commands WHERE 1=1"

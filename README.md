@@ -32,6 +32,10 @@ python run_server.py
 
 Ouvrez ensuite l’interface web dans votre navigateur : **`http://127.0.0.1:9092`** (ou `http://192.168.20.10:9092` depuis votre PC hôte vers VM 2).
 
+Le serveur écoute `0.0.0.0` et respecte la variable d’environnement **`PORT`** (défaut `9092`). Derrière un reverse-proxy HTTPS, les installateurs `/install.sh` et `/install.ps1` dérivent l’URL publique depuis `X-Forwarded-Proto` et `Host`.
+
+En publication Grok Build (application privée), le tableau de bord est protégé par la connexion Grok Bot : l’identité du visiteur s’affiche dans l’en-tête et la barre latérale. En local, une identité simulée (`Dev Viewer`) permet d’ouvrir la console sans jeton.
+
 ### Avec Docker (sur VM 2 — `192.168.20.10`)
 
 ```bash

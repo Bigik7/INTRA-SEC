@@ -332,6 +332,40 @@ html, body {
   gap: 10px;
 }
 
+.topbar-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: #F8FAFC;
+  max-width: 240px;
+}
+
+.topbar-user-meta { min-width: 0; }
+.topbar-user-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar-user-role {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.avatar-sm {
+  width: 26px;
+  height: 26px;
+  font-size: 10px;
+}
+
 /* Content Canvas */
 .content {
   padding: 28px 32px 48px;

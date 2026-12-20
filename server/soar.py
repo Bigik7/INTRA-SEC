@@ -9,6 +9,12 @@ import urllib.request
 from typing import Any
 
 from .db import Database
+from .security import validated_host, validated_http_url, validated_ip, validated_ssh_user
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        return None
 
 
 class SoarEngine:
@@ -23,7 +29,20 @@ class SoarEngine:
         # 1. External Shuffle SOAR Webhook
         shuffle_url = (settings.get("shuffle_webhook_url") or "").strip()
         if shuffle_url:
-            executions.append(self.send_shuffle_webhook(shuffle_url, alert))
+            try:
+                shuffle_url = validated_http_url(shuffle_url)
+                executions.append(self.send_shuffle_webhook(shuffle_url, alert))
+            except ValueError as exc:
+                executions.append(
+                    self.db.log_soar_execution(
+                        alert_id=alert.get("id"),
+                        playbook_name="Webhook Shuffle SOAR",
+                        action_type="webhook_shuffle",
+                        target=shuffle_url,
+                        status="failed",
+                        response_detail=str(exc),
+                    )
+                )
 
         # 2. Playbook 1: Auto-Blocage IP (Brute-Force / Port Scan)
         if (
@@ -127,13 +146,34 @@ class SoarEngine:
                 status="failed",
                 response_detail="Aucune adresse IP source à bloquer.",
             )
+        try:
+            target_ip = validated_ip(str(target_ip))
+        except ValueError:
+            return self.db.log_soar_execution(
+                alert_id=alert_id,
+                playbook_name="Playbook 1 — Auto-Blocage IP",
+                action_type="block_ip",
+                target=str(target_ip),
+                status="failed",
+                response_detail="Adresse IP source invalide.",
+            )
 
         self.db.block_ip(target_ip, block_reason, alert_id=alert_id, source=source)
         mode = cfg.get("playbook_block_ip_mode", "dry_run")
 
         if mode == "active_pfsense":
-            pf_host = cfg.get("pfsense_host", "192.168.20.1")
-            pf_user = cfg.get("pfsense_ssh_user", "soar")
+            try:
+                pf_host = validated_host(cfg.get("pfsense_host", "192.168.20.1"))
+                pf_user = validated_ssh_user(cfg.get("pfsense_ssh_user", "soar"))
+            except ValueError as exc:
+                return self.db.log_soar_execution(
+                    alert_id=alert_id,
+                    playbook_name="Playbook 1 — Auto-Blocage IP",
+                    action_type="block_ip",
+                    target=target_ip,
+                    status="failed",
+                    response_detail=str(exc),
+                )
             cmd = [
                 "ssh",
                 "-o",
@@ -254,6 +294,11 @@ class SoarEngine:
 
         thehive_url = (cfg.get("thehive_url") or "").strip().rstrip("/")
         thehive_key = (cfg.get("thehive_api_key") or "").strip()
+        if thehive_url:
+            try:
+                thehive_url = validated_http_url(thehive_url).rstrip("/")
+            except ValueError:
+                thehive_url = ""
         if thehive_url and thehive_key:
             sev_map = {"low": 1, "medium": 2, "high": 3, "critical": 4}
             th_payload = {
@@ -291,11 +336,16 @@ class SoarEngine:
         req_headers = {"Content-Type": "application/json", "User-Agent": "IntegraSec-SOAR/2.4.1"}
         if headers:
             req_headers.update(headers)
+        try:
+            url = validated_http_url(url)
+        except ValueError as exc:
+            return "failed", str(exc)
         last_err = ""
+        opener = urllib.request.build_opener(_NoRedirect)
         for attempt in range(2):
             req = urllib.request.Request(url, data=data, headers=req_headers, method="POST")
             try:
-                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                with opener.open(req, timeout=timeout) as resp:
                     body = resp.read(300).decode("utf-8", errors="replace").strip()
                     return "success", f"HTTP {resp.status} — {body or 'OK'}"
             except urllib.error.HTTPError as exc:

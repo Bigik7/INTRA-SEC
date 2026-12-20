@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>IntegraSec — Mini-SIEM, FIM &amp; SOAR</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -69,10 +70,10 @@
         <div class="api-pill-host" id="api-host-label">127.0.0.1:9092 • UDP 5140</div>
       </div>
       <div class="user-row">
-        <div class="avatar">IO</div>
+        <div class="avatar" id="sidebar-user-avatar">GB</div>
         <div>
-          <div style="font-size:13px;font-weight:600;color:var(--primary)">Ikram Ouro</div>
-          <div style="font-size:11px;color:var(--muted)">SecOps Admin • IPNet PPE301</div>
+          <div style="font-size:13px;font-weight:600;color:var(--primary)" id="sidebar-user-name">Connexion…</div>
+          <div style="font-size:11px;color:var(--muted)" id="sidebar-user-role">Session Grok Bot</div>
         </div>
       </div>
     </div>
@@ -90,6 +91,13 @@
         <span id="top-telemetry-text">0 machines • 0 hors-ligne • 100% intègre</span>
       </div>
       <div class="topbar-actions">
+        <div class="topbar-user" id="topbar-user" title="Identité Grok Bot">
+          <div class="avatar avatar-sm" id="topbar-user-avatar">GB</div>
+          <div class="topbar-user-meta">
+            <div class="topbar-user-name" id="topbar-user-name">Connexion…</div>
+            <div class="topbar-user-role" id="topbar-user-role">Grok Bot</div>
+          </div>
+        </div>
         <button class="btn btn-secondary btn-sm" id="btn-refresh-all" title="Rafraîchir les données">Rafraîchir</button>
         <button class="btn btn-primary btn-sm" id="btn-top-deploy">+ Déployer un agent</button>
       </div>

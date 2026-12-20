@@ -11,6 +11,5 @@ services:
       - INTEGRASEC_PORT=9092
       - INTEGRASEC_SYSLOG_PORT=5140
       - INTEGRASEC_NODE_NAME=vm2-soc.integrasec.lan
-      - INTEGRASEC_SECRET_KEY=changez-cette-cle-hmac-en-production
     volumes:
       - ./data:/app/data

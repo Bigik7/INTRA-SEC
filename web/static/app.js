@@ -3,6 +3,7 @@
 
 const state = {
   view: "overview",
+  viewer: null,
   summary: null,
   machines: [],
   selectedMachines: new Set(),
@@ -22,7 +23,8 @@ function esc(s) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function showToast(msg) {
@@ -118,12 +120,42 @@ function switchView(view) {
 window.switchView = switchView;
 
 /* ---------- Refresh Data ---------- */
+function renderViewer() {
+  const viewer = state.viewer;
+  const name = viewer && viewer.verified ? viewer.name : "Session requise";
+  const role = viewer && viewer.verified
+    ? (viewer.email ? `${viewer.role} • ${viewer.email}` : viewer.role)
+    : "Connectez-vous avec Grok Bot";
+  const initials = viewer && viewer.verified ? viewer.initials : "GB";
+  const setText = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+  };
+  setText("sidebar-user-name", name);
+  setText("sidebar-user-role", role);
+  setText("sidebar-user-avatar", initials);
+  setText("topbar-user-name", name);
+  setText("topbar-user-role", viewer && viewer.simulated ? "Aperçu local" : (viewer && viewer.verified ? "Grok Bot" : "Non connecté"));
+  setText("topbar-user-avatar", initials);
+}
+
+async function loadViewer() {
+  try {
+    state.viewer = await api("/api/me");
+  } catch (_) {
+    state.viewer = { verified: false };
+  }
+  renderViewer();
+}
+
 async function refreshAll(forceView = false) {
   try {
+    if (!state.viewer) await loadViewer();
     const [summary, machines] = await Promise.all([api("/api/summary"), api("/api/machines")]);
     state.summary = summary;
     state.machines = machines;
     renderHeaderAndNav();
+    renderViewer();
 
     if (state.view === "overview" || forceView) {
       const alerts = await api("/api/alerts?limit=8");
@@ -262,7 +294,7 @@ function renderMachines(heartbeats) {
         <td style="white-space:nowrap;">
           <button class="btn btn-secondary btn-sm" onclick="sendMachineCmd(${m.id}, 'scan_now')">Scan</button>
           <button class="btn btn-secondary btn-sm" onclick="sendMachineCmd(${m.id}, 'create_baseline')">Baseline</button>
-          <button class="btn btn-danger btn-sm" onclick="deleteMachine(${m.id}, '${esc(m.name)}')">Suppr.</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteMachine(${Number(m.id)})">Suppr.</button>
         </td>
       </tr>
     `).join("");
@@ -316,6 +348,8 @@ async function sendMachineCmd(machineId, command) {
 window.sendMachineCmd = sendMachineCmd;
 
 async function deleteMachine(machineId, name) {
+  const machine = state.machines.find((m) => m.id === machineId);
+  name = name || (machine ? machine.name : String(machineId));
   if (!confirm(`Supprimer la machine "${name}" et son historique FIM ?`)) return;
   try {
     await api(`/api/machines/${machineId}`, { method: "DELETE" });

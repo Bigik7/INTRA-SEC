@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IntegraSec — Mini-SIEM, FIM &amp; SOAR</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+<div class="app-shell">
+  <!-- Fixed 260px Sidebar -->
+  <aside class="sidebar">
+    <div class="brand-header">
+      <div class="brand-logo" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M12 2L4 5v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V5l-8-3z"/>
+          <path d="M9 12l2 2 4-4"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">IntegraSec</div>
+        <span class="brand-sub" id="brand-version">v2.4.1 Local Node</span>
+      </div>
+    </div>
+
+    <nav class="nav-list" id="sidebar-nav">
+      <button class="nav-item active" data-view="overview">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        Vue d’ensemble
+      </button>
+      <button class="nav-item" data-view="machines">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="7" rx="1"/><rect x="2" y="14" width="20" height="7" rx="1"/><circle cx="6" cy="6.5" r="1"/><circle cx="6" cy="17.5" r="1"/></svg>
+        Machines surveillées
+        <span class="nav-badge" id="nav-machines-count">0</span>
+      </button>
+      <button class="nav-item" data-view="deploy">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L4 5v6c0 5 3.5 9.7 8 11 4.5-1.3 8-6 8-11V5l-8-3z"/><path d="M12 8v8M8 12h8"/></svg>
+        Déployer un agent
+      </button>
+      <button class="nav-item" data-view="files">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        Fichiers surveillés
+        <span class="nav-badge" id="nav-drift-count">0</span>
+      </button>
+      <button class="nav-item" data-view="events">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        Événements
+      </button>
+      <button class="nav-item" data-view="alerts">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        Alertes &amp; SOAR
+        <span class="nav-badge danger" id="nav-alerts-count">0</span>
+      </button>
+      <button class="nav-item" data-view="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Règles &amp; Paramètres
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="api-pill">
+        <div class="api-pill-top">
+          <span><span class="dot dot-green" id="api-status-dot"></span> API Locale Connectée</span>
+          <span class="mono" style="font-size:11px;color:#64748B">v2.4.1</span>
+        </div>
+        <div class="api-pill-host" id="api-host-label">127.0.0.1:9092 • UDP 5140</div>
+      </div>
+      <div class="user-row">
+        <div class="avatar">IO</div>
+        <div>
+          <div style="font-size:13px;font-weight:600;color:var(--primary)">Ikram Ouro</div>
+          <div style="font-size:11px;color:var(--muted)">SecOps Admin • IPNet PPE301</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="main-wrap">
+    <header class="topbar">
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="global-search" type="text" placeholder="Rechercher une machine, un hash SHA-256, une IP..." />
+      </div>
+      <div class="telemetry-pill" id="top-telemetry-pill">
+        <span class="dot dot-green"></span>
+        <span id="top-telemetry-text">0 machines • 0 hors-ligne • 100% intègre</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-secondary btn-sm" id="btn-refresh-all" title="Rafraîchir les données">Rafraîchir</button>
+        <button class="btn btn-primary btn-sm" id="btn-top-deploy">+ Déployer un agent</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- ==================== VIEW 1: OVERVIEW ==================== -->
+      <section class="view-section active" id="view-overview">
+        <div class="page-header">
+          <div>
+            <div class="page-eyebrow">Console SOC Temps Réel • Mini-SIEM &amp; FIM</div>
+            <h1 class="page-title">Vue d’ensemble de la sécurité</h1>
+            <p class="page-subtitle">Télémétrie en direct des agents enrôlés, intégrité SHA-256, corrélation Syslog et orchestration SOAR.</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-secondary" onclick="switchView('alerts')">Voir les alertes</button>
+            <button class="btn btn-primary" onclick="switchView('deploy')">+ Déployer un agent</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid kpi-grid-5">
+          <div class="kpi-card">
+            <div>
+              <div class="kpi-label">Agents en ligne</div>
+              <div class="kpi-value" id="ov-agents-online">0</div>
+              <div class="kpi-meta" id="ov-agents-meta">0 machine enregistrée</div>
+            </div>
+            <div class="kpi-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="7" rx="1"/><rect x="2" y="14" width="20" height="7" rx="1"/></svg></div>
+          </div>
+          <div class="kpi-card">
+            <div>
+              <div class="kpi-label">Fichiers audités</div>
+              <div class="kpi-value" id="ov-files-audited">0</div>
+              <div class="kpi-meta" id="ov-integrity-meta">Intégrité 100%</div>
+            </div>
+            <div class="kpi-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L4 5v6c0 5.5 3.8 10.7 8 12 4.2-1.3 8-6.5 8-12V5l-8-3z"/></svg></div>
+          </div>
+          <div class="kpi-card">
+            <div>
+              <div class="kpi-label">Dérives SHA-256</div>
+              <div class="kpi-value" id="ov-files-drift">0</div>
+              <div class="kpi-meta" id="ov-quarantine-meta">0 en quarantaine</div>
+            </div>
+            <div class="kpi-icon danger"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg></div>
+          </div>
+          <div class="kpi-card">
+            <div>
+              <div class="kpi-label">Alertes ouvertes</div>
+              <div class="kpi-value" id="ov-alerts-open">0</div>
+              <div class="kpi-meta" id="ov-alerts-crit">0 critique</div>
+            </div>
+            <div class="kpi-icon danger"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></div>
+          </div>
+          <div class="kpi-card">
+            <div>
+              <div class="kpi-label">Playbooks SOAR</div>
+              <div class="kpi-value" id="ov-soar-count">0</div>
+              <div class="kpi-meta" id="ov-blocked-meta">0 IP bloquée</div>
+            </div>
+            <div class="kpi-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Alertes récentes</h2>
+              <button class="btn btn-ghost btn-sm" onclick="switchView('alerts')">Tout voir →</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Sévérité</th><th>Alerte</th><th>Source</th><th>Statut</th></tr></thead>
+                <tbody id="ov-alerts-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">État des machines enrôlées</h2>
+              <button class="btn btn-ghost btn-sm" onclick="switchView('machines')">Gérer →</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Machine</th><th>IP</th><th>Fichiers</th><th>Statut</th></tr></thead>
+                <tbody id="ov-machines-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Outil de test SOC (facultatif — injection réelle dans le moteur de corrélation)</h2>
+            <span class="chip chip-neutral">Base vierge par défaut</span>
+          </div>
+          <div class="card-body" style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+            <div style="max-width:680px;color:var(--muted);font-size:13px;">
+              Permet de vérifier immédiatement le moteur de corrélation <strong>Brute-Force SSH</strong> et l'exécution du <strong>Playbook 1 (Auto-Blocage IP)</strong> + <strong>Playbook 3 (Ticket Incident)</strong> sans attendre une vraie attaque externe.
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <input id="sim-ip" class="input input-mono" value="185.220.101.42" style="width:155px;" />
+              <button class="btn btn-secondary" id="btn-sim-bf">Simuler 6 échecs SSH</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: MACHINES ==================== -->
+      <section class="view-section" id="view-machines">
+        <div class="page-header">
+          <div>
+            <div class="page-eyebrow">Parc d’infrastructure FIM</div>
+            <h1 class="page-title">Machines surveillées</h1>
+            <p class="page-subtitle">Supervisez l’intégrité système, les versions d’agents et l’état de synchronisation de vos nœuds en temps réel.</p>
+          </div>
+          <div class="header-actions">
+            <a class="btn btn-secondary" href="/api/machines/export.csv">Exporter l’inventaire (CSV)</a>
+            <button class="btn btn-primary" onclick="switchView('deploy')">+ Déployer un agent</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div><div class="kpi-label">Agents en ligne</div><div class="kpi-value" id="m-kpi-online">0</div><div class="kpi-meta" id="m-kpi-pct">0% connectés</div></div>
+            <div class="kpi-icon"><span class="dot dot-green"></span></div>
+          </div>
+          <div class="kpi-card">
+            <div><div class="kpi-label">Fichiers audités</div><div class="kpi-value" id="m-kpi-files">0</div><div class="kpi-meta">Empreintes SHA-256</div></div>
+            <div class="kpi-icon"><span class="dot dot-green"></span></div>
+          </div>
+          <div class="kpi-card">
+            <div><div class="kpi-label">Dérives de signatures</div><div class="kpi-value" id="m-kpi-drifts">0</div><div class="kpi-meta" id="m-kpi-drift-lbl">Aucune anomalie</div></div>
+            <div class="kpi-icon danger"><span class="dot dot-red"></span></div>
+          </div>
+          <div class="kpi-card">
+            <div><div class="kpi-label">Agents hors-ligne</div><div class="kpi-value" id="m-kpi-offline">0</div><div class="kpi-meta">Timeout heartbeat 45s</div></div>
+            <div class="kpi-icon"><span class="dot dot-slate"></span></div>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <input id="m-filter-search" class="input" placeholder="Filtrer par nom, IP ou hostname..." style="flex:1;min-width:220px;" />
+          <select id="m-filter-os" class="select">
+            <option value="all">Tous les OS</option>
+            <option value="linux">Linux</option>
+            <option value="windows">Windows</option>
+          </select>
+          <select id="m-filter-status" class="select">
+            <option value="all">Tous les états</option>
+            <option value="online">En ligne</option>
+            <option value="offline">Hors ligne</option>
+          </select>
+          <select id="m-filter-risk" class="select">
+            <option value="all">Tous les risques</option>
+            <option value="low">Faible</option>
+            <option value="medium">Moyen</option>
+            <option value="high">Élevé</option>
+            <option value="critical">Critique</option>
+          </select>
+        </div>
+
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:36px;"><input type="checkbox" id="m-select-all" /></th>
+                  <th>Nom de la machine &amp; Hostname</th>
+                  <th>Adresse IP</th>
+                  <th>Système</th>
+                  <th>Agent</th>
+                  <th>Dernière connexion</th>
+                  <th>Fichiers FIM</th>
+                  <th>Risque</th>
+                  <th>Statut</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="machines-tbody"></tbody>
+            </table>
+          </div>
+          <div class="bulk-bar" id="machines-bulk-bar" style="display:none;">
+            <strong id="bulk-count-label">0 sélectionnée(s)</strong>
+            <button class="btn btn-secondary btn-sm" id="btn-bulk-scan">Lancer un scan immédiat</button>
+            <button class="btn btn-secondary btn-sm" id="btn-bulk-baseline">Créer une baseline de référence</button>
+            <button class="btn btn-ghost btn-sm" id="btn-bulk-clear">Désélectionner tout</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Journal des battements de cœur (Heartbeats)</h2>
+            <span class="chip chip-healthy"><span class="dot dot-green"></span> En direct</span>
+          </div>
+          <div id="heartbeat-feed"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: DEPLOY WIZARD ==================== -->
+      <section class="view-section" id="view-deploy">
+        <div class="page-header">
+          <div>
+            <div class="page-eyebrow">Machines / Déployer un nouvel agent</div>
+            <h1 class="page-title">Assistant de déploiement d’agent IntegraSec</h1>
+            <p class="page-subtitle">Générez une vraie clé d’enrôlement HMAC-SHA256 et déployez la sonde Python sur Linux ou Windows.</p>
+          </div>
+          <span class="chip chip-healthy" id="deploy-node-chip"><span class="dot dot-green"></span> Cluster Local : node-01.integrasec.lan</span>
+        </div>
+
+        <div class="stepper" id="deploy-stepper">
+          <div class="step-item active" data-step="1"><div class="step-num">1</div><div><div class="step-label">Étape 1</div><div class="step-name">Choix du système</div></div></div>
+          <div class="step-item" data-step="2"><div class="step-num">2</div><div><div class="step-label">Étape 2</div><div class="step-name">Informations machine</div></div></div>
+          <div class="step-item" data-step="3"><div class="step-num">3</div><div><div class="step-label">Étape 3</div><div class="step-name">Config surveillance</div></div></div>
+          <div class="step-item" data-step="4"><div class="step-num">4</div><div><div class="step-label">Étape 4</div><div class="step-name">Génération &amp; Déploiement</div></div></div>
+        </div>
+
+        <!-- Steps 1-3 Form Card -->
+        <div class="card" id="wizard-config-card">
+          <div class="card-body">
+            <div id="wizard-step-1">
+              <h3 style="margin-top:0;color:var(--primary)">1. Sélectionnez le système d’exploitation cible</h3>
+              <div class="grid-2" style="margin-top:14px;">
+                <label class="card" style="padding:18px;cursor:pointer;margin:0;" id="os-card-linux">
+                  <input type="radio" name="wiz-os" value="linux" checked /> <strong>Linux x86_64 / ARM64</strong>
+                  <div class="form-hint" style="margin-top:6px;">Ubuntu 22.04 / 24.04, Debian 12, RHEL 9 — Moteur Watchdog/Inotify + lecture <code>/var/log/auth.log</code>.</div>
+                </label>
+                <label class="card" style="padding:18px;cursor:pointer;margin:0;" id="os-card-windows">
+                  <input type="radio" name="wiz-os" value="windows" /> <strong>Windows 10 / 11 / Server</strong>
+                  <div class="form-hint" style="margin-top:6px;">Installateur PowerShell <code>install.ps1</code> ou exécution directe <code>python integrasec_agent.py</code>.</div>
+                </label>
+              </div>
+              <div style="margin-top:18px;display:flex;justify-content:flex-end;">
+                <button class="btn btn-primary" onclick="goWizardStep(2)">Continuer →</button>
+              </div>
+            </div>
+
+            <div id="wizard-step-2" style="display:none;">
+              <h3 style="margin-top:0;color:var(--primary)">2. Identité de la machine</h3>
+              <div class="form-grid">
+                <div class="form-field">
+                  <label>Nom de la sonde / machine *</label>
+                  <input id="wiz-name" class="input input-mono" value="vm3-cible-01" />
+                </div>
+                <div class="form-field">
+                  <label>Environnement</label>
+                  <select id="wiz-env" class="select">
+                    <option value="Production">Production</option>
+                    <option value="Lab PPE 301">Lab PPE 301</option>
+                    <option value="DMZ">DMZ</option>
+                    <option value="SOC">SOC</option>
+                  </select>
+                </div>
+                <div class="form-field" style="grid-column:1/-1;">
+                  <label>Tags (séparés par des virgules)</label>
+                  <input id="wiz-tags" class="input" value="vlan10, cible, fim" />
+                </div>
+              </div>
+              <div style="margin-top:18px;display:flex;justify-content:space-between;">
+                <button class="btn btn-secondary" onclick="goWizardStep(1)">← Retour</button>
+                <button class="btn btn-primary" onclick="goWizardStep(3)">Continuer →</button>
+              </div>
+            </div>
+
+            <div id="wizard-step-3" style="display:none;">
+              <h3 style="margin-top:0;color:var(--primary)">3. Stratégie de surveillance FIM &amp; Logs</h3>
+              <div class="form-grid">
+                <div class="form-field" style="grid-column:1/-1;">
+                  <label>Chemins / dossiers à surveiller (séparés par des virgules)</label>
+                  <input id="wiz-paths" class="input input-mono" value="/etc, /var/www" />
+                  <span class="form-hint">Exemple Windows : <code>C:WindowsSystem32driversetc, C:UsersPublic</code></span>
+                </div>
+                <div class="form-field">
+                  <label>Exclusions (glob, séparées par virgules)</label>
+                  <input id="wiz-exclusions" class="input input-mono" value="/var/log/*, *.tmp, *.swp" />
+                </div>
+                <div class="form-field">
+                  <label>Fichier log d’authentification (optionnel)</label>
+                  <input id="wiz-logfile" class="input input-mono" value="/var/log/auth.log" />
+                </div>
+                <div class="form-field" style="grid-column:1/-1;">
+                  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                    <input type="checkbox" id="wiz-realtime" checked />
+                    Activer le moteur temps réel (Watchdog / Inotify)
+                  </label>
+                </div>
+              </div>
+              <div style="margin-top:18px;display:flex;justify-content:space-between;">
+                <button class="btn btn-secondary" onclick="goWizardStep(2)">← Retour</button>
+                <button class="btn btn-primary" id="btn-generate-token">Générer la clé HMAC et les commandes →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 4: Generated Token & Live Heartbeat Listener -->
+        <div id="wizard-step-4" style="display:none;">
+          <div class="grid-deploy">
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">Paramètres validés</h3>
+                <button class="btn btn-ghost btn-sm" onclick="goWizardStep(3)">Modifier</button>
+              </div>
+              <div class="card-body" id="wiz-summary-box" style="display:flex;flex-direction:column;gap:12px;font-size:13px;"></div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:16px;">
+              <div class="card" style="margin:0;">
+                <div class="card-header">
+                  <h3 class="card-title">Clé d’enrôlement unique (Agent Token HMAC)</h3>
+                  <span class="chip chip-info">Valide 24h</span>
+                </div>
+                <div class="card-body">
+                  <div style="display:flex;gap:8px;align-items:center;">
+                    <input id="wiz-token-input" class="input input-mono" readonly style="flex:1;" type="password" />
+                    <button class="btn btn-secondary btn-sm" id="btn-toggle-token">Afficher</button>
+                    <button class="btn btn-secondary btn-sm" id="btn-copy-token">Copier</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card" style="margin:0;">
+                <div class="card-header">
+                  <h3 class="card-title">Commande d’installation instantanée</h3>
+                  <span class="chip chip-healthy">Déploiement &lt; 15s</span>
+                </div>
+                <div class="card-body" style="display:flex;flex-direction:column;gap:12px;">
+                  <div class="terminal-box">
+                    <div class="terminal-head">
+                      <span id="wiz-term-title">bash terminal • Linux</span>
+                      <button class="btn btn-primary btn-sm" id="btn-copy-cmd">Copier la commande</button>
+                    </div>
+                    <div class="terminal-body" id="wiz-cmd-text"></div>
+                  </div>
+                  <div class="terminal-box">
+                    <div class="terminal-head">
+                      <span>Exécution directe Python (Linux / Windows sans root)</span>
+                      <button class="btn btn-secondary btn-sm" id="btn-copy-py-cmd">Copier</button>
+                    </div>
+                    <div class="terminal-body" id="wiz-py-cmd-text"></div>
+                  </div>
+                  <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <a class="btn btn-secondary btn-sm" href="/download/agent.py" download>Télécharger l’agent (integrasec_agent.py)</a>
+                    <a class="btn btn-secondary btn-sm" id="wiz-download-yaml" href="#" download>Télécharger la configuration (.yaml)</a>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card" style="margin:0;">
+                <div class="card-header">
+                  <h3 class="card-title">Écoute en direct du premier battement de cœur (Heartbeat)</h3>
+                  <span class="chip chip-healthy" id="wiz-hb-status-chip"><span class="dot dot-green"></span> En écoute</span>
+                </div>
+                <div class="card-body" id="wiz-hb-live-box">
+                  <div style="color:var(--muted);font-size:13px;">En attente de la connexion de l’agent sur l’API locale...</div>
+                </div>
+              </div>
+
+              <div style="display:flex;justify-content:space-between;">
+                <button class="btn btn-secondary" onclick="goWizardStep(1)">Nouvel enrôlement</button>
+                <button class="btn btn-primary" onclick="switchView('machines')">Terminer et voir les machines →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 4: MONITORED FILES & SHA-256 DIFF ==================== -->
+      <section class="view-section" id="view-files">
+        <div class="page-header">
+          <div>
+            <div class="page-eyebrow">File Integrity Monitoring (FIM)</div>
+            <h1 class="page-title">Fichiers surveillés &amp; Comparateur SHA-256</h1>
+            <p class="page-subtitle">Cliquez sur n’importe quel fichier pour inspecter la comparaison cryptographique baseline vs empreinte actuelle.</p>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <input id="f-filter-search" class="input input-mono" placeholder="Filtrer par chemin (/etc/...) ou hash SHA-256..." style="flex:1;min-width:240px;" />
+          <select id="f-filter-machine" class="select"><option value="">Toutes les machines</option></select>
+          <select id="f-filter-status" class="select">
+            <option value="all">Tous les statuts</option>
+            <option value="tamper">Altéré (Tamper)</option>
+            <option value="drift">Dérive (Drift)</option>
+            <option value="deleted">Supprimé</option>
+            <option value="quarantined">En quarantaine</option>
+            <option value="healthy">Intègre</option>
+          </select>
+        </div>
+
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Machine</th>
+                  <th>Chemin du fichier</th>
+                  <th>Baseline SHA-256</th>
+                  <th>Hash actuel SHA-256</th>
+                  <th>Perms / Taille</th>
+                  <th>Statut</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="files-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 5: EVENTS ==================== -->
+      <section class="view-section" id="view-events">
+        <div class="page-header">
+          <div>
+            <div class="page-eyebrow">Collecte &amp; Télémétrie</div>
+            <h1 class="page-title">Journal des événements</h1>
+            <p class="page-subtitle">Flux unifié en temps réel : événements FIM, logs Syslog UDP, échecs d’authentification, heartbeats et actions SOAR.</p>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <input id="e-filter-search" class="input" placeholder="Rechercher dans les logs, IP, messages..." style="flex:1;min-width:220px;" />
+          <select id="e-filter-category" class="select">
+            <option value="all">Toutes les catégories</option>
+            <option value="fim">FIM</option>
+            <option value="auth">Authentification</option>
+            <option value="syslog">Syslog</option>
+            <option value="soar">SOAR</option>
+            <option value="heartbeat">Heartbeats</option>
+          </select>
+          <select id="e-filter-severity" class="select">
+            <option value="all">Toutes les sévérités</option>
+            <option value="critical">Critique</option>
+            <option value="high">Élevée</option>
+            <option value="medium">Moyenne</option>
+            <option value="low">Faible</option>
+            <option value="info">Info</option>
+          </select>
+        </div>
+
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Horodatage (UTC)</th><th>Catégorie</th><th>Sévérité</th><th>Machine / IP</th><th>Événement</th></tr>
+              </thead>
+              <tbody id="events-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 6: ALERTS & SOAR ==================== -->
+      <section class="view-section" id="view-alerts">
+        <div class="page-header">
+          <div>
+            <div class="page-eyebrow">Détection &amp; Réponse Automatisée (SOAR)</div>
+            <h1 class="page-title">Alertes de sécurité &amp; Orchestration SOAR</h1>
+            <p class="page-subtitle">Traitez les alertes, bloquez les adresses IP attaquantes, mettez les fichiers compromis en quarantaine et suivez les playbooks.</p>
+          </div>
+        </div>
+
+        <div class="tabs" id="alerts-tabs">
+          <button class="tab-btn active" data-tab="tab-alerts">Alertes</button>
+          <button class="tab-btn" data-tab="tab-soar-log">Journal d’exécution SOAR</button>
+          <button class="tab-btn" data-tab="tab-blocked">IPs Bloquées</button>
+          <button class="tab-btn" data-tab="tab-incidents">Tickets d’incidents</button>
+        </div>
+
+        <div id="tab-alerts" class="tab-pane">
+          <div class="filter-bar">
+            <select id="a-filter-status" class="select">
+              <option value="all">Tous les statuts</option>
+              <option value="open">Ouvertes</option>
+              <option value="investigating">En cours</option>
+              <option value="resolved">Résolues</option>
+            </select>
+            <select id="a-filter-severity" class="select">
+              <option value="all">Toutes les sévérités</option>
+              <option value="critical">Critique</option>
+              <option value="high">Élevée</option>
+              <option value="medium">Moyenne</option>
+              <option value="low">Faible</option>
+            </select>
+          </div>
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>ID / Règle</th><th>Sévérité</th><th>Alerte &amp; Détails</th><th>Machine / IP</th><th>Statut</th><th>Actions SOAR</th></tr>
+                </thead>
+                <tbody id="alerts-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div id="tab-soar-log" class="tab-pane" style="display:none;">
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Horodatage (UTC)</th><th>Playbook</th><th>Action</th><th>Cible</th><th>Statut</th><th>Détail d’exécution</th></tr></thead>
+                <tbody id="soar-exec-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div id="tab-blocked" class="tab-pane" style="display:none;">
+          <div class="filter-bar">
+            <input id="manual-block-ip" class="input input-mono" placeholder="Adresse IP à bloquer (ex: 10.0.0.99)" style="width:240px;" />
+            <input id="manual-block-reason" class="input" placeholder="Motif du blocage..." style="flex:1;" />
+            <button class="btn btn-danger btn-sm" id="btn-manual-block">Bloquer IP</button>
+          </div>
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Adresse IP</th><th>Motif</th><th>Origine</th><th>Date</th><th>Action</th></tr></thead>
+                <tbody id="blocked-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div id="tab-incidents" class="tab-pane" style="display:none;">
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Référence</th><th>Sévérité</th><th>Titre</th><th>Statut</th><th>Créé le (UTC)</th></tr></thead>
+                <tbody id="incidents-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 7: RULES & SETTINGS ==================== -->
+      <section class="view-section" id="view-settings">
+        <div class="page-header">
+          <div>
+            <div class="page-eyebrow">Moteur de corrélation &amp; Intégrations</div>
+            <h1 class="page-title">Règles de détection &amp; Paramètres SOAR</h1>
+            <p class="page-subtitle">Configurez les seuils Brute-Force/Scan, activez les playbooks automatisés et connectez votre instance Shuffle SOAR / TheHive.</p>
+          </div>
+          <button class="btn btn-primary" id="btn-save-settings">Enregistrer les paramètres</button>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><h2 class="card-title">Règles de détection Mini-SIEM &amp; FIM</h2></div>
+            <div class="card-body">
+              <div class="form-grid">
+                <div class="form-field">
+                  <label>Seuil Brute-Force SSH/RDP (échecs)</label>
+                  <input id="set-bf-threshold" type="number" min="2" max="100" class="input input-mono" />
+                </div>
+                <div class="form-field">
+                  <label>Fenêtre Brute-Force (secondes)</label>
+                  <input id="set-bf-window" type="number" min="10" max="3600" class="input input-mono" />
+                </div>
+                <div class="form-field">
+                  <label>Seuil Scan de ports (ports distincts)</label>
+                  <input id="set-ps-threshold" type="number" min="3" max="500" class="input input-mono" />
+                </div>
+                <div class="form-field">
+                  <label>Fenêtre Scan de ports (secondes)</label>
+                  <input id="set-ps-window" type="number" min="10" max="3600" class="input input-mono" />
+                </div>
+                <div class="form-field" style="grid-column:1/-1;">
+                  <label>Chemins FIM critiques (sévérité Critique immédiate)</label>
+                  <textarea id="set-critical-paths" class="textarea input-mono" rows="3"></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h2 class="card-title">Playbooks SOAR intégrés</h2></div>
+            <div class="card-body" style="display:flex;flex-direction:column;gap:14px;">
+              <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+                <input type="checkbox" id="set-pb-block" />
+                <div><strong>Playbook 1 — Auto-Blocage IP</strong><div class="form-hint">Bloque automatiquement l’IP source lors d’une alerte Brute-Force ou Scan de ports.</div></div>
+              </label>
+              <div class="form-field">
+                <label>Mode d’exécution du blocage IP</label>
+                <select id="set-pb-block-mode" class="select">
+                  <option value="dry_run">Simulation sûre (Blocklist IntegraSec + commande pfSense prête)</option>
+                  <option value="active_pfsense">Actif — pfSense SSH (easyrule block wan)</option>
+                  <option value="active_local">Actif — Pare-feu local (iptables / netsh)</option>
+                </select>
+              </div>
+              <div class="form-grid">
+                <div class="form-field"><label>Hôte pfSense</label><input id="set-pfsense-host" class="input input-mono" /></div>
+                <div class="form-field"><label>Utilisateur SSH pfSense</label><input id="set-pfsense-user" class="input input-mono" /></div>
+              </div>
+              <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+                <input type="checkbox" id="set-pb-quarantine" />
+                <div><strong>Playbook 2 — Quarantaine automatique (FIM Tamper)</strong><div class="form-hint">Envoie la commande <code>quarantine_file</code> à l’agent en cas d’altération critique.</div></div>
+              </label>
+              <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+                <input type="checkbox" id="set-pb-ticket" />
+                <div><strong>Playbook 3 — Création d’Incident / Ticket</strong><div class="form-hint">Ouvre automatiquement un ticket <code>INC-...</code> et transfère vers TheHive si configuré.</div></div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2 class="card-title">Intégrations externes (Shuffle SOAR &amp; TheHive)</h2></div>
+          <div class="card-body">
+            <div class="form-grid">
+              <div class="form-field" style="grid-column:1/-1;">
+                <label>URL Webhook Shuffle SOAR</label>
+                <div style="display:flex;gap:8px;">
+                  <input id="set-shuffle-url" class="input input-mono" placeholder="http://192.168.20.10:3001/api/v1/hooks/webhook_..." style="flex:1;" />
+                  <button class="btn btn-secondary" id="btn-test-webhook">Tester le Webhook</button>
+                </div>
+              </div>
+              <div class="form-field">
+                <label>URL TheHive (optionnel)</label>
+                <input id="set-thehive-url" class="input input-mono" placeholder="http://192.168.20.10:9000" />
+              </div>
+              <div class="form-field">
+                <label>Clé API TheHive (optionnel)</label>
+                <input id="set-thehive-key" type="password" class="input input-mono" placeholder="Bearer API Key" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- SHA-256 Hash Diff Modal -->
+<div class="modal-backdrop" id="diff-modal">
+  <div class="modal">
+    <div class="card-header">
+      <h3 class="card-title">Inspecteur d’intégrité SHA-256 (Diff)</h3>
+      <button class="btn btn-ghost btn-sm" onclick="closeDiffModal()">Fermer ✕</button>
+    </div>
+    <div class="card-body" id="diff-modal-body"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

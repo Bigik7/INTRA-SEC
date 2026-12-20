@@ -8,15 +8,27 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from urllib.parse import parse_qs
 
 from .config import APP_VERSION, BASE_DIR, DB_PATH, NODE_NAME, SYSLOG_HOST, SYSLOG_PORT
+from .dashboard_auth import (
+    clear_session_cookie,
+    dashboard_authenticated,
+    dashboard_viewer,
+    login_page,
+    password_configured,
+    path_needs_dashboard_auth,
+    same_origin_write,
+    set_session_cookie,
+    unauthenticated_response,
+    verify_password,
+)
 from .db import Database, parse_iso
 from .detector import DetectionEngine
 from .http_utils import public_base_url
-from .identity import path_requires_dashboard_identity, public_viewer, require_dashboard_identity, resolve_identity
 from .security import validated_host, validated_http_url, validated_ip, validated_ssh_user
 from .soar import SoarEngine
 from .syslog_server import start_syslog_server
@@ -43,27 +55,40 @@ async def lifespan(_app: FastAPI):
             transport.close()
 
 
-app = FastAPI(title="IntegraSec Mini-SIEM & FIM", version=APP_VERSION, lifespan=lifespan)
+app = FastAPI(
+    title="IntegraSec Mini-SIEM & FIM",
+    version=APP_VERSION,
+    lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 
 if (WEB_DIR / "static").exists():
     app.mount("/static", StaticFiles(directory=str(WEB_DIR / "static")), name="static")
 
 
 @app.middleware("http")
-async def dashboard_identity_middleware(request: Request, call_next):
+async def dashboard_auth_middleware(request: Request, call_next):
     has_agent_key = bool(request.headers.get("x-agent-key"))
-    needs_identity = path_requires_dashboard_identity(request.url.path, request.method, has_agent_key)
-    identity = resolve_identity(request) if needs_identity or request.url.path == "/api/me" else {"verified": False}
-    request.state.identity = identity
-    if needs_identity:
-        if not identity.get("verified"):
-            return JSONResponse(
-                {"detail": "Authentification Grok Bot requise"},
-                status_code=401,
-                headers={"Cache-Control": "private, no-store"},
-            )
+    path = request.url.path
+    authed = dashboard_authenticated(request)
+    request.state.dashboard_authenticated = authed
+    if path_needs_dashboard_auth(path, has_agent_key) and not authed:
+        return unauthenticated_response(request)
+    if (
+        authed
+        and request.method in ("POST", "PUT", "PATCH", "DELETE")
+        and path_needs_dashboard_auth(path, has_agent_key)
+        and not same_origin_write(request)
+    ):
+        return JSONResponse(
+            {"detail": "Origine de la requête refusée"},
+            status_code=403,
+            headers={"Cache-Control": "private, no-store"},
+        )
     response = await call_next(request)
-    if request.url.path.startswith("/api/") or request.url.path == "/":
+    if path.startswith("/api/") or path in ("/", "/login"):
         response.headers["Cache-Control"] = "private, no-store"
     return response
 
@@ -169,6 +194,35 @@ def _require_agent_auth(machine_id: int, x_agent_key: str | None) -> dict[str, A
 
 
 # ---------- Web UI ----------
+@app.get("/login", response_class=HTMLResponse)
+def login_form(request: Request) -> HTMLResponse:
+    if dashboard_authenticated(request):
+        return RedirectResponse("/", status_code=303)
+    return login_page(configured=password_configured())
+
+
+@app.post("/login")
+async def login_submit(request: Request):
+    if not same_origin_write(request) and (request.headers.get("sec-fetch-site") or request.headers.get("origin")):
+        return login_page("Origine de la requête refusée.", configured=password_configured())
+    if not password_configured():
+        return login_page(configured=False)
+    raw = (await request.body()).decode("utf-8", errors="replace")
+    password = (parse_qs(raw).get("password") or [""])[0]
+    if not verify_password(password):
+        return login_page("Mot de passe incorrect.")
+    response = RedirectResponse("/", status_code=303)
+    set_session_cookie(response, request)
+    return response
+
+
+@app.post("/logout")
+def logout(request: Request):
+    response = RedirectResponse("/login", status_code=303)
+    clear_session_cookie(response, request)
+    return response
+
+
 @app.get("/", response_class=HTMLResponse)
 def index() -> HTMLResponse:
     idx = WEB_DIR / "index.html"
@@ -190,8 +244,9 @@ def health() -> dict[str, Any]:
 
 @app.get("/api/me")
 def current_viewer(request: Request) -> dict[str, Any]:
-    identity = require_dashboard_identity(request)
-    return public_viewer(identity)
+    if not dashboard_authenticated(request):
+        raise HTTPException(status_code=401, detail="Authentification du tableau de bord requise")
+    return dashboard_viewer()
 
 
 @app.get("/api/summary")
@@ -350,6 +405,14 @@ def agent_fim_report(
     return {"ok": True, "stats": stats}
 
 
+@app.post("/api/agents/fim")
+def agent_fim_report_alias(
+    req: FimReportRequest,
+    x_agent_key: str | None = Header(default=None),
+) -> dict[str, Any]:
+    return agent_fim_report(req, x_agent_key)
+
+
 @app.post("/api/agents/commands/{command_id}/complete")
 def agent_command_complete(
     command_id: int,
@@ -409,10 +472,12 @@ def ingest_logs(
         if not machine:
             raise HTTPException(status_code=403, detail="Clé agent invalide")
     elif req.machine_id is not None:
-        require_dashboard_identity(request)
+        if not dashboard_authenticated(request):
+            raise HTTPException(status_code=401, detail="Authentification du tableau de bord requise")
         machine = db.get_machine(req.machine_id)
     else:
-        require_dashboard_identity(request)
+        if not dashboard_authenticated(request):
+            raise HTTPException(status_code=401, detail="Authentification du tableau de bord requise")
     src_ip = req.source_ip or (machine["ip_address"] if machine else (request.client.host if request.client else ""))
     alerts_triggered = 0
     for line in req.lines:
@@ -420,6 +485,15 @@ def ingest_logs(
         if res.get("alert_triggered"):
             alerts_triggered += 1
     return {"ok": True, "ingested": len(req.lines), "alerts_triggered": alerts_triggered}
+
+
+@app.post("/api/agents/events")
+def agent_events_alias(
+    req: LogIngestRequest,
+    request: Request,
+    x_agent_key: str | None = Header(default=None),
+) -> dict[str, Any]:
+    return ingest_logs(req, request, x_agent_key)
 
 
 # ---------- Machines ----------

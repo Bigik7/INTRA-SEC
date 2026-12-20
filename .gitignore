@@ -3,6 +3,8 @@ __pycache__/
 *.db
 *.sqlite*
 .hmac_secret
+.dashboard_password
+.session_secret
 .venv/
 venv/
 .env

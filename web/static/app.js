@@ -40,6 +40,10 @@ async function api(path, opts = {}) {
     headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
     ...opts,
   });
+  if (res.status === 401) {
+    location.href = "/login";
+    throw new Error("Authentification requise");
+  }
   if (!res.ok) {
     let detail = res.statusText;
     try {
@@ -135,7 +139,7 @@ function renderViewer() {
   setText("sidebar-user-role", role);
   setText("sidebar-user-avatar", initials);
   setText("topbar-user-name", name);
-  setText("topbar-user-role", viewer && viewer.simulated ? "Aperçu local" : (viewer && viewer.verified ? "Grok Bot" : "Non connecté"));
+  setText("topbar-user-role", viewer && viewer.verified ? viewer.role : "Non connecté");
   setText("topbar-user-avatar", initials);
 }
 
@@ -803,6 +807,15 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Wizard
+  document.querySelectorAll('input[name="wiz-os"]').forEach((radio) => {
+    radio.addEventListener("change", () => {
+      const windows = document.querySelector('input[name="wiz-os"]:checked').value === "windows";
+      document.getElementById("wiz-paths").value = windows
+        ? "C:\\Windows\\System32\\drivers\\etc,C:\\Users\\Public"
+        : "/etc, /var/www";
+      document.getElementById("wiz-logfile").value = windows ? "" : "/var/log/auth.log";
+    });
+  });
   document.getElementById("btn-generate-token").addEventListener("click", generateEnrollmentToken);
   document.getElementById("btn-toggle-token").addEventListener("click", () => {
     const inp = document.getElementById("wiz-token-input");

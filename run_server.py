@@ -12,7 +12,15 @@ def main() -> None:
     print(f"  Interface Web & API : http://{HOST}:{PORT}")
     print(f"  Récepteur Syslog UDP: udp://{HOST}:{SYSLOG_PORT}")
     print("============================================================")
-    uvicorn.run("server.app:app", host=HOST, port=PORT, reload=False, log_level="info")
+    uvicorn.run(
+        "server.app:app",
+        host="0.0.0.0" if HOST in ("", "0.0.0.0") else HOST,
+        port=PORT,
+        reload=False,
+        log_level="info",
+        proxy_headers=True,
+        forwarded_allow_ips="*",
+    )
 
 
 if __name__ == "__main__":

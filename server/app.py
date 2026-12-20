@@ -8,13 +8,15 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .config import APP_VERSION, BASE_DIR, DB_PATH, NODE_NAME, SYSLOG_HOST, SYSLOG_PORT
 from .db import Database, parse_iso
 from .detector import DetectionEngine
+from .http_utils import public_base_url
+from .identity import path_requires_dashboard_identity, public_viewer, require_dashboard_identity, resolve_identity
 from .soar import SoarEngine
 from .syslog_server import start_syslog_server
 
@@ -28,7 +30,11 @@ detector = DetectionEngine(db, soar)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    transport = await start_syslog_server(SYSLOG_HOST, SYSLOG_PORT, detector)
+    transport = None
+    try:
+        transport = await start_syslog_server(SYSLOG_HOST, SYSLOG_PORT, detector)
+    except Exception:
+        transport = None
     try:
         yield
     finally:
@@ -40,6 +46,25 @@ app = FastAPI(title="IntegraSec Mini-SIEM & FIM", version=APP_VERSION, lifespan=
 
 if (WEB_DIR / "static").exists():
     app.mount("/static", StaticFiles(directory=str(WEB_DIR / "static")), name="static")
+
+
+@app.middleware("http")
+async def dashboard_identity_middleware(request: Request, call_next):
+    has_agent_key = bool(request.headers.get("x-agent-key"))
+    needs_identity = path_requires_dashboard_identity(request.url.path, request.method, has_agent_key)
+    identity = resolve_identity(request) if needs_identity or request.url.path == "/api/me" else {"verified": False}
+    request.state.identity = identity
+    if needs_identity:
+        if not identity.get("verified"):
+            return JSONResponse(
+                {"detail": "Authentification Grok Bot requise"},
+                status_code=401,
+                headers={"Cache-Control": "private, no-store"},
+            )
+    response = await call_next(request)
+    if request.url.path.startswith("/api/") or request.url.path == "/":
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 # ---------- Pydantic Models ----------
@@ -148,7 +173,7 @@ def index() -> HTMLResponse:
     idx = WEB_DIR / "index.html"
     if not idx.exists():
         return HTMLResponse("<h1>IntegraSec API running</h1><p>UI file missing.</p>")
-    return HTMLResponse(idx.read_text(encoding="utf-8"))
+    return HTMLResponse(idx.read_text(encoding="utf-8"), headers={"Cache-Control": "private, no-store"})
 
 
 # ---------- Health & Summary ----------
@@ -160,6 +185,12 @@ def health() -> dict[str, Any]:
         "node_name": NODE_NAME,
         "syslog_udp_port": SYSLOG_PORT,
     }
+
+
+@app.get("/api/me")
+def current_viewer(request: Request) -> dict[str, Any]:
+    identity = require_dashboard_identity(request)
+    return public_viewer(identity)
 
 
 @app.get("/api/summary")
@@ -185,7 +216,7 @@ def create_token(req: EnrollmentTokenCreate, request: Request) -> dict[str, Any]
         log_file=req.log_file.strip(),
         ttl_hours=req.ttl_hours,
     )
-    base_url = str(request.base_url).rstrip("/")
+    base_url = public_base_url(request)
     paths_arg = ",".join(tok["watched_paths"])
     rt_flag = " --realtime" if tok["realtime"] else ""
     log_flag = f" --log-file '{tok['log_file']}'" if tok["log_file"] else ""
@@ -367,8 +398,15 @@ def ingest_logs(
     machine = None
     if req.machine_id is not None and x_agent_key:
         machine = _require_agent_auth(req.machine_id, x_agent_key)
+    elif x_agent_key:
+        machine = db.get_machine_by_key(x_agent_key)
+        if not machine:
+            raise HTTPException(status_code=403, detail="Clé agent invalide")
     elif req.machine_id is not None:
+        require_dashboard_identity(request)
         machine = db.get_machine(req.machine_id)
+    else:
+        require_dashboard_identity(request)
     src_ip = req.source_ip or (machine["ip_address"] if machine else (request.client.host if request.client else ""))
     alerts_triggered = 0
     for line in req.lines:
@@ -589,9 +627,12 @@ def list_incidents() -> list[dict[str, Any]]:
 
 @app.post("/api/soar/test-webhook")
 def test_webhook(req: WebhookTestRequest) -> dict[str, Any]:
-    if not req.url.strip():
+    url = req.url.strip()
+    if not url:
         raise HTTPException(status_code=400, detail="URL Webhook requise")
-    return soar.test_shuffle_webhook(req.url.strip())
+    if not url.lower().startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="L'URL Webhook doit commencer par http:// ou https://")
+    return soar.test_shuffle_webhook(url)
 
 
 # ---------- Settings ----------
@@ -634,7 +675,7 @@ def download_agent_config(token: str, request: Request) -> PlainTextResponse:
     tok = db.get_enrollment_token(token)
     if not tok:
         raise HTTPException(status_code=404, detail="Clé d'enrôlement introuvable")
-    base_url = str(request.base_url).rstrip("/")
+    base_url = public_base_url(request)
     paths_yaml = "\n".join(f"  - {p}" for p in tok["watched_paths"])
     excl_yaml = "\n".join(f"  - {e}" for e in tok["exclusions"])
     content = (
@@ -656,7 +697,7 @@ def download_agent_config(token: str, request: Request) -> PlainTextResponse:
 
 @app.get("/install.sh", response_class=PlainTextResponse)
 def serve_install_sh(request: Request) -> PlainTextResponse:
-    base_url = str(request.base_url).rstrip("/")
+    base_url = public_base_url(request)
     script = f"""#!/usr/bin/env bash
 set -euo pipefail
 SERVER="{base_url}"
@@ -713,7 +754,7 @@ echo "[IntegraSec] Agent '$NAME' installé et démarré ! Vérifiez : systemctl 
 
 @app.get("/install.ps1", response_class=PlainTextResponse)
 def serve_install_ps1(request: Request) -> PlainTextResponse:
-    base_url = str(request.base_url).rstrip("/")
+    base_url = public_base_url(request)
     script = f"""# IntegraSec Agent Installer for Windows (PowerShell)
 function Install-IntegraSecAgent {{
     param(

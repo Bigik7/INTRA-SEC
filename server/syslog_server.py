@@ -42,3 +42,11 @@ async def start_syslog_server(
     except OSError as exc:
         logger.warning("Unable to bind Syslog UDP on %s:%s (%s) — HTTP ingestion still active.", host, port, exc)
         return None
+    except Exception as exc:
+        logger.warning(
+            "Syslog UDP listener failed on %s:%s (%s) — HTTP server continues without UDP.",
+            host,
+            port,
+            exc,
+        )
+        return None

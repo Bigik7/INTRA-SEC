@@ -17,6 +17,7 @@ from .db import Database, parse_iso
 from .detector import DetectionEngine
 from .http_utils import public_base_url
 from .identity import path_requires_dashboard_identity, public_viewer, require_dashboard_identity, resolve_identity
+from .security import validated_host, validated_http_url, validated_ip, validated_ssh_user
 from .soar import SoarEngine
 from .syslog_server import start_syslog_server
 
@@ -360,7 +361,12 @@ def agent_command_complete(
     machine = db.get_machine_by_key(x_agent_key)
     if not machine:
         raise HTTPException(status_code=403, detail="Clé agent invalide")
-    cmd = db.complete_command(command_id, req.status, req.result_message)
+    existing = db.get_command(command_id)
+    if not existing or existing.get("machine_id") != machine["id"]:
+        raise HTTPException(status_code=404, detail="Commande introuvable")
+    if req.status not in ("completed", "failed"):
+        raise HTTPException(status_code=400, detail="Statut de commande invalide")
+    cmd = db.complete_command(command_id, req.status, req.result_message, machine_id=machine["id"])
     if not cmd:
         raise HTTPException(status_code=404, detail="Commande introuvable")
     if cmd["command"] == "quarantine_file" and req.status == "completed":
@@ -609,7 +615,11 @@ def list_blocked_ips(active_only: bool = True) -> list[dict[str, Any]]:
 
 @app.post("/api/soar/blocked-ips")
 def manual_block_ip(req: ManualBlockIPRequest) -> dict[str, Any]:
-    exec_log = soar.execute_block_ip(ip_address=req.ip_address.strip(), reason=req.reason, source="manual")
+    try:
+        ip_address = validated_ip(req.ip_address)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    exec_log = soar.execute_block_ip(ip_address=ip_address, reason=req.reason, source="manual")
     return {"ok": True, "soar_execution": exec_log}
 
 
@@ -630,8 +640,10 @@ def test_webhook(req: WebhookTestRequest) -> dict[str, Any]:
     url = req.url.strip()
     if not url:
         raise HTTPException(status_code=400, detail="URL Webhook requise")
-    if not url.lower().startswith(("http://", "https://")):
-        raise HTTPException(status_code=400, detail="L'URL Webhook doit commencer par http:// ou https://")
+    try:
+        url = validated_http_url(url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return soar.test_shuffle_webhook(url)
 
 
@@ -643,7 +655,19 @@ def get_settings() -> dict[str, str]:
 
 @app.put("/api/settings")
 def update_settings(payload: dict[str, Any]) -> dict[str, str]:
-    return db.update_settings(payload)
+    cleaned = dict(payload)
+    try:
+        if str(cleaned.get("shuffle_webhook_url") or "").strip():
+            cleaned["shuffle_webhook_url"] = validated_http_url(str(cleaned["shuffle_webhook_url"]))
+        if str(cleaned.get("thehive_url") or "").strip():
+            cleaned["thehive_url"] = validated_http_url(str(cleaned["thehive_url"]))
+        if str(cleaned.get("pfsense_host") or "").strip():
+            cleaned["pfsense_host"] = validated_host(str(cleaned["pfsense_host"]))
+        if str(cleaned.get("pfsense_ssh_user") or "").strip():
+            cleaned["pfsense_ssh_user"] = validated_ssh_user(str(cleaned["pfsense_ssh_user"]))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return db.update_settings(cleaned)
 
 
 # ---------- Optional Live Detection Test Tool ----------

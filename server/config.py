@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -26,6 +27,24 @@ def _listen_port() -> int:
     return port if 1 <= port <= 65535 else 9092
 
 
+def _load_secret_key(data_dir: Path) -> str:
+    explicit = (os.environ.get("INTEGRASEC_SECRET_KEY") or "").strip()
+    if explicit:
+        return explicit
+    secret_path = data_dir / ".hmac_secret"
+    if secret_path.exists():
+        stored = secret_path.read_text(encoding="utf-8").strip()
+        if stored:
+            return stored
+    generated = secrets.token_hex(32)
+    secret_path.write_text(generated + "\n", encoding="utf-8")
+    try:
+        os.chmod(secret_path, 0o600)
+    except OSError:
+        pass
+    return generated
+
+
 DATA_DIR = _default_data_dir()
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -34,6 +53,6 @@ HOST = os.environ.get("INTEGRASEC_HOST", "0.0.0.0")
 PORT = _listen_port()
 SYSLOG_HOST = os.environ.get("INTEGRASEC_SYSLOG_HOST", "0.0.0.0")
 SYSLOG_PORT = int(os.environ.get("INTEGRASEC_SYSLOG_PORT", "5140"))
-SECRET_KEY = os.environ.get("INTEGRASEC_SECRET_KEY", "integrasec-ppe301-hmac-local-key-2026")
+SECRET_KEY = _load_secret_key(DATA_DIR)
 NODE_NAME = os.environ.get("INTEGRASEC_NODE_NAME", "node-01.integrasec.lan")
 APP_VERSION = "2.4.1"

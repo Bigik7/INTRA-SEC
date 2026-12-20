@@ -2,6 +2,7 @@ __pycache__/
 *.py[cod]
 *.db
 *.sqlite*
+.hmac_secret
 .venv/
 venv/
 .env

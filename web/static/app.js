@@ -23,7 +23,8 @@ function esc(s) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function showToast(msg) {
@@ -293,7 +294,7 @@ function renderMachines(heartbeats) {
         <td style="white-space:nowrap;">
           <button class="btn btn-secondary btn-sm" onclick="sendMachineCmd(${m.id}, 'scan_now')">Scan</button>
           <button class="btn btn-secondary btn-sm" onclick="sendMachineCmd(${m.id}, 'create_baseline')">Baseline</button>
-          <button class="btn btn-danger btn-sm" onclick="deleteMachine(${m.id}, '${esc(m.name)}')">Suppr.</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteMachine(${Number(m.id)})">Suppr.</button>
         </td>
       </tr>
     `).join("");
@@ -347,6 +348,8 @@ async function sendMachineCmd(machineId, command) {
 window.sendMachineCmd = sendMachineCmd;
 
 async function deleteMachine(machineId, name) {
+  const machine = state.machines.find((m) => m.id === machineId);
+  name = name || (machine ? machine.name : String(machineId));
   if (!confirm(`Supprimer la machine "${name}" et son historique FIM ?`)) return;
   try {
     await api(`/api/machines/${machineId}`, { method: "DELETE" });

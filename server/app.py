@@ -18,7 +18,16 @@ from .db import Database, compute_hmac, parse_iso
 from .detector import DetectionEngine
 from .http_utils import public_base_url
 from .identity import path_requires_dashboard_identity, public_viewer, require_dashboard_identity, resolve_identity
-from .security import validated_host, validated_http_url, validated_ip, validated_ssh_user
+from .security import (
+    bash_quote,
+    powershell_quote,
+    validated_fs_arg,
+    validated_host,
+    validated_http_url,
+    validated_ip,
+    validated_machine_name,
+    validated_ssh_user,
+)
 from .soar import SoarEngine
 from .syslog_server import start_syslog_server
 
@@ -213,34 +222,42 @@ def summary() -> dict[str, Any]:
 # ---------- Enrollment Tokens ----------
 @app.post("/api/enrollment-tokens")
 def create_token(req: EnrollmentTokenCreate, request: Request) -> dict[str, Any]:
+    try:
+        machine_name = validated_machine_name(req.machine_name)
+        watched_paths = [validated_fs_arg(p, "Chemin surveillé") for p in req.watched_paths if p.strip()]
+        exclusions = [validated_fs_arg(e, "Exclusion") for e in req.exclusions if e.strip()]
+        log_file = validated_fs_arg(req.log_file, "Fichier log") if req.log_file.strip() else ""
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     tok = db.create_enrollment_token(
-        machine_name=req.machine_name.strip(),
+        machine_name=machine_name,
         os_type=req.os_type.strip().lower(),
         env=req.env.strip(),
         tags=req.tags,
-        watched_paths=[p.strip() for p in req.watched_paths if p.strip()],
-        exclusions=[e.strip() for e in req.exclusions if e.strip()],
+        watched_paths=watched_paths,
+        exclusions=exclusions,
         realtime=req.realtime,
-        log_file=req.log_file.strip(),
+        log_file=log_file,
         ttl_hours=req.ttl_hours,
     )
     base_url = public_base_url(request)
     paths_arg = ",".join(tok["watched_paths"])
     rt_flag = " --realtime" if tok["realtime"] else ""
-    log_flag = f" --log-file '{tok['log_file']}'" if tok["log_file"] else ""
+    log_flag = f" --log-file {bash_quote(tok['log_file'])}" if tok["log_file"] else ""
     tok["linux_command"] = (
-        f"curl -sSL {base_url}/install.sh | sudo bash -s -- "
-        f"--server {base_url} --key {tok['token']} --name {tok['machine_name']} "
-        f"--paths '{paths_arg}'{log_flag}{rt_flag}"
+        f"curl -sSL {bash_quote(base_url + '/install.sh')} | sudo bash -s -- "
+        f"--server {bash_quote(base_url)} --key {bash_quote(tok['token'])} --name {bash_quote(tok['machine_name'])} "
+        f"--paths {bash_quote(paths_arg)}{log_flag}{rt_flag}"
     )
     tok["windows_command"] = (
-        f"irm {base_url}/install.ps1 | iex; "
-        f"Install-IntegraSecAgent -Server '{base_url}' -Key '{tok['token']}' "
-        f"-Name '{tok['machine_name']}' -Paths '{paths_arg}'"
+        f"irm {powershell_quote(base_url + '/install.ps1')} | iex; "
+        f"Install-IntegraSecAgent -Server {powershell_quote(base_url)} -Key {powershell_quote(tok['token'])} "
+        f"-Name {powershell_quote(tok['machine_name'])} -Paths {powershell_quote(paths_arg)}"
     )
     tok["python_direct_command"] = (
-        f"python3 integrasec_agent.py --server {base_url} --key {tok['token']} "
-        f"--name {tok['machine_name']} --paths '{paths_arg}'{' --realtime' if tok['realtime'] else ''}"
+        f"python3 integrasec_agent.py --server {bash_quote(base_url)} --key {bash_quote(tok['token'])} "
+        f"--name {bash_quote(tok['machine_name'])} --paths {bash_quote(paths_arg)}"
+        f"{' --realtime' if tok['realtime'] else ''}"
     )
     return tok
 
@@ -748,7 +765,7 @@ def download_agent_config(token: str, request: Request) -> PlainTextResponse:
     )
     return PlainTextResponse(
         content,
-        headers={"Content-Disposition": f"attachment; filename=integrasec-{tok['machine_name']}.yaml"},
+        headers={"Content-Disposition": f"attachment; filename=integrasec-{validated_machine_name(tok['machine_name'])}.yaml"},
     )
 
 

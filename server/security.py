@@ -3,11 +3,14 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import shlex
 import socket
 from urllib.parse import urlparse
 
 _SAFE_HOST = re.compile(r"^[A-Za-z0-9._:-]+$")
 _SAFE_SSH_USER = re.compile(r"^[A-Za-z0-9._-]+$")
+_SAFE_MACHINE_NAME = re.compile(r"^[A-Za-z0-9._-]+$")
+_UNSAFE_SHELL_CHARS = re.compile(r"[\x00-\x1f\x7f`$;&|<>]")
 _BLOCKED_NETWORKS = (
     ipaddress.ip_network("169.254.0.0/16"),
     ipaddress.ip_network("fe80::/10"),
@@ -27,6 +30,28 @@ def validated_ssh_user(value: str) -> str:
     if not _SAFE_SSH_USER.fullmatch(user):
         raise ValueError("Utilisateur SSH pfSense invalide")
     return user
+
+
+def validated_machine_name(value: str) -> str:
+    name = (value or "").strip()
+    if not _SAFE_MACHINE_NAME.fullmatch(name):
+        raise ValueError("Le nom de machine ne peut contenir que des lettres, chiffres, points, tirets et underscores")
+    return name
+
+
+def validated_fs_arg(value: str, label: str) -> str:
+    text = (value or "").strip()
+    if not text or _UNSAFE_SHELL_CHARS.search(text) or "'" in text or '"' in text:
+        raise ValueError(f"{label} contient des caractères non autorisés")
+    return text
+
+
+def bash_quote(value: str) -> str:
+    return shlex.quote(value)
+
+
+def powershell_quote(value: str) -> str:
+    return "'" + (value or "").replace("'", "''") + "'"
 
 
 def validated_host(value: str) -> str:

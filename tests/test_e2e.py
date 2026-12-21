@@ -140,6 +140,15 @@ def main() -> None:
             "log_file": str(auth_log),
         })
         assert tok["token"].startswith("isec_live_"), "Invalid token format"
+        assert f"--name {tok['machine_name']}" in tok["linux_command"] or f"--name '{tok['machine_name']}'" in tok["linux_command"]
+        try:
+            api_req("POST", "/api/enrollment-tokens", {
+                "machine_name": "vm3; reboot",
+                "watched_paths": ["/tmp"],
+            })
+            raise AssertionError("Unsafe machine names must be rejected")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400, f"Expected 400 for unsafe machine name, got {exc.code}"
         print(f"[PASS] 1. Enrollment token created: {tok['token'][:22]}...")
 
         # 2. Launch real agent process

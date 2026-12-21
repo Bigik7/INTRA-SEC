@@ -57,9 +57,10 @@ def session_secret() -> str:
     if explicit:
         return explicit
     password = dashboard_password()
-    material = password or "integrasec-unconfigured-dashboard"
+    if not password:
+        raise RuntimeError("Dashboard password is not configured")
     return hmac.new(
-        material.encode("utf-8"),
+        password.encode("utf-8"),
         b"integrasec-dashboard-session-v1",
         hashlib.sha256,
     ).hexdigest()
@@ -82,6 +83,8 @@ def verify_password(candidate: str) -> bool:
 
 
 def issue_session_token() -> str:
+    if not password_configured():
+        raise RuntimeError("Dashboard password is not configured")
     expires = int(time.time()) + SESSION_TTL_SEC
     nonce = secrets.token_hex(16)
     payload = f"{expires}.{nonce}"
@@ -90,6 +93,8 @@ def issue_session_token() -> str:
 
 
 def session_valid(token: str | None) -> bool:
+    if not password_configured():
+        return False
     if not token or token.count(".") != 2:
         return False
     expires_s, nonce, signature = token.split(".", 2)
@@ -130,6 +135,8 @@ def clear_session_cookie(response: Response, request: Request) -> None:
 
 
 def dashboard_authenticated(request: Request) -> bool:
+    if not password_configured():
+        return False
     return session_valid(request.cookies.get(COOKIE_NAME))
 
 

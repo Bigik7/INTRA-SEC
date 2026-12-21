@@ -22,6 +22,8 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -138,6 +140,15 @@ def main() -> None:
             "log_file": str(auth_log),
         })
         assert tok["token"].startswith("isec_live_"), "Invalid token format"
+        assert f"--name {tok['machine_name']}" in tok["linux_command"] or f"--name '{tok['machine_name']}'" in tok["linux_command"]
+        try:
+            api_req("POST", "/api/enrollment-tokens", {
+                "machine_name": "vm3; reboot",
+                "watched_paths": ["/tmp"],
+            })
+            raise AssertionError("Unsafe machine names must be rejected")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400, f"Expected 400 for unsafe machine name, got {exc.code}"
         print(f"[PASS] 1. Enrollment token created: {tok['token'][:22]}...")
 
         # 2. Launch real agent process
@@ -167,6 +178,25 @@ def main() -> None:
         )
         assert machine is not None, "Agent failed to enroll or go online!"
         machine_id = machine["id"]
+        try:
+            urllib.request.urlopen(
+                urllib.request.Request(
+                    f"{BASE_URL}/api/agents/enroll",
+                    data=json.dumps({
+                        "token": tok["token"],
+                        "hostname": "reuse-attempt",
+                        "name": "vm3-cible-e2e",
+                    }).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                ),
+                timeout=5,
+            )
+            raise AssertionError("Used enrollment token should be rejected")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 403, f"Expected 403 for reused enrollment token, got {exc.code}"
+            reused = json.loads(exc.read().decode("utf-8"))
+            assert "api_key" not in reused
         print(f"[PASS] 2-3. Agent enrolled & online: id={machine_id}, ip={machine['ip_address']}")
 
         # 4. Verify initial baseline files & SHA-256 hashes
@@ -240,8 +270,18 @@ def main() -> None:
         assert q_file_db is not None, "DB status did not update to quarantined!"
         print(f"[PASS] 7. Remote quarantine verified! File moved to {list(quarantine_dir.glob('*'))[0]} and DB status='quarantined'")
 
-        # Verify dynamic installers & CSV export
-        for endpoint in ("/install.sh", "/install.ps1", "/download/agent.py", f"/download/config/{tok['token']}", "/api/machines/export.csv"):
+        # Verify public installers without dashboard cookie, then authenticated YAML/CSV
+        for endpoint in ("/install.sh", "/install.ps1", "/download/agent.py"):
+            with urllib.request.urlopen(f"{BASE_URL}{endpoint}", timeout=5) as r:
+                assert r.status == 200 and len(r.read()) > 50, f"Endpoint {endpoint} failed"
+        req = urllib.request.Request(
+            f"{BASE_URL}/install.ps1",
+            headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "intra-sec.apps.grok.bot", "Host": "intra-sec.vercel.app"},
+        )
+        with urllib.request.urlopen(req, timeout=5) as r:
+            script = r.read().decode("utf-8")
+            assert "https://intra-sec.apps.grok.bot" in script, script[:200]
+        for endpoint in (f"/download/config/{tok['token']}", "/api/machines/export.csv"):
             with urllib.request.urlopen(f"{BASE_URL}{endpoint}", timeout=5) as r:
                 assert r.status == 200 and len(r.read()) > 50, f"Endpoint {endpoint} failed"
         print("[PASS] 8. Dynamic installers (/install.sh, /install.ps1, /download/agent.py, YAML, CSV) verified!")
@@ -265,6 +305,9 @@ def main() -> None:
         shutil.rmtree(quarantine_dir, ignore_errors=True)
         if auth_log.exists():
             auth_log.unlink()
+        creds = Path.home() / ".integrasec" / "vm3-cible-e2e.json"
+        if creds.exists():
+            creds.unlink()
 
 
 if __name__ == "__main__":

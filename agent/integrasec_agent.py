@@ -153,6 +153,7 @@ class IntegraSecAgent:
         self.quarantine_dir = Path(quarantine_dir).expanduser()
         self.machine_id: int | None = None
         self.api_key: str = ""
+        self.creds_path = Path.home() / ".integrasec" / f"{self.name}.json"
         self.stop_event = threading.Event()
         self._last_snapshot: dict[str, tuple[str, str]] = {}
         self._scan_lock = threading.Lock()
@@ -172,7 +173,50 @@ class IntegraSecAgent:
         with urllib.request.urlopen(req, timeout=10) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
+    def _load_saved_credentials(self) -> bool:
+        if not self.creds_path.exists():
+            return False
+        try:
+            data = json.loads(self.creds_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return False
+        if data.get("server") != self.server or not data.get("api_key") or not data.get("machine_id"):
+            return False
+        self.machine_id = int(data["machine_id"])
+        self.api_key = str(data["api_key"])
+        return True
+
+    def _save_credentials(self) -> None:
+        self.creds_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "server": self.server,
+            "machine_id": self.machine_id,
+            "api_key": self.api_key,
+            "name": self.name,
+        }
+        self.creds_path.write_text(json.dumps(payload), encoding="utf-8")
+        try:
+            os.chmod(self.creds_path, 0o600)
+        except OSError:
+            pass
+
     def enroll(self) -> None:
+        if self._load_saved_credentials():
+            try:
+                self._http_post(
+                    "/api/agents/heartbeat",
+                    {
+                        "machine_id": self.machine_id,
+                        "ip_address": get_local_ip(self.server),
+                        "os_version": f"{platform.system()} {platform.release()}",
+                        "agent_version": AGENT_VERSION,
+                    },
+                )
+                print(f"[IntegraSec] Identifiants agent rechargés : machine_id={self.machine_id}", flush=True)
+                return
+            except Exception:
+                self.machine_id = None
+                self.api_key = ""
         os_type = platform.system().lower()
         os_version = f"{platform.system()} {platform.release()}"
         payload = {
@@ -191,6 +235,7 @@ class IntegraSecAgent:
         res = self._http_post("/api/agents/enroll", payload, auth=False)
         self.machine_id = int(res["machine_id"])
         self.api_key = str(res["api_key"])
+        self._save_credentials()
         if res.get("watched_paths") and not self.watched_paths:
             self.watched_paths = res["watched_paths"]
         if res.get("exclusions") and not self.exclusions:

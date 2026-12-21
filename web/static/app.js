@@ -803,6 +803,15 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Wizard
+  document.querySelectorAll('input[name="wiz-os"]').forEach((radio) => {
+    radio.addEventListener("change", () => {
+      const windows = document.querySelector('input[name="wiz-os"]:checked').value === "windows";
+      document.getElementById("wiz-paths").value = windows
+        ? "C:\\Windows\\System32\\drivers\\etc,C:\\Users\\Public"
+        : "/etc, /var/www";
+      document.getElementById("wiz-logfile").value = windows ? "" : "/var/log/auth.log";
+    });
+  });
   document.getElementById("btn-generate-token").addEventListener("click", generateEnrollmentToken);
   document.getElementById("btn-toggle-token").addEventListener("click", () => {
     const inp = document.getElementById("wiz-token-input");

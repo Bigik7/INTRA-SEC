@@ -366,6 +366,59 @@ html, body {
   font-size: 10px;
 }
 
+.login-body {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #F8FAFC;
+  padding: 24px;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 28px;
+  box-shadow: var(--shadow-2);
+}
+
+.login-title {
+  margin: 0 0 8px;
+  color: #172554;
+  font-size: 22px;
+}
+
+.login-subtitle {
+  margin: 0 0 18px;
+  color: #64748B;
+  font-size: 13.5px;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.login-form label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #172554;
+}
+
+.login-error {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #B91C1C;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
 /* Content Canvas */
 .content {
   padding: 28px 32px 48px;

@@ -2,6 +2,8 @@
 """One-command launcher for IntegraSec Mini-SIEM, FIM & SOAR Server."""
 from __future__ import annotations
 
+import os
+
 import uvicorn
 from server.config import HOST, PORT, SYSLOG_PORT
 
@@ -19,7 +21,7 @@ def main() -> None:
         reload=False,
         log_level="info",
         proxy_headers=True,
-        forwarded_allow_ips="*",
+        forwarded_allow_ips=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1"),
     )
 
 

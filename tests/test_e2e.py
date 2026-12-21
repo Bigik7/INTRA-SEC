@@ -203,6 +203,25 @@ def main() -> None:
         )
         assert machine is not None, "Agent failed to enroll or go online!"
         machine_id = machine["id"]
+        try:
+            urllib.request.urlopen(
+                urllib.request.Request(
+                    f"{BASE_URL}/api/agents/enroll",
+                    data=json.dumps({
+                        "token": tok["token"],
+                        "hostname": "reuse-attempt",
+                        "name": "vm3-cible-e2e",
+                    }).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                ),
+                timeout=5,
+            )
+            raise AssertionError("Used enrollment token should be rejected")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 403, f"Expected 403 for reused enrollment token, got {exc.code}"
+            reused = json.loads(exc.read().decode("utf-8"))
+            assert "api_key" not in reused
         print(f"[PASS] 2-3. Agent enrolled & online: id={machine_id}, ip={machine['ip_address']}")
 
         # 4. Verify initial baseline files & SHA-256 hashes
@@ -311,6 +330,9 @@ def main() -> None:
         shutil.rmtree(quarantine_dir, ignore_errors=True)
         if auth_log.exists():
             auth_log.unlink()
+        creds = Path.home() / ".integrasec" / "vm3-cible-e2e.json"
+        if creds.exists():
+            creds.unlink()
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import hmac
 import io
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -26,7 +27,7 @@ from .dashboard_auth import (
     unauthenticated_response,
     verify_password,
 )
-from .db import Database, parse_iso
+from .db import Database, compute_hmac, parse_iso
 from .detector import DetectionEngine
 from .http_utils import public_base_url
 from .security import validated_host, validated_http_url, validated_ip, validated_ssh_user
@@ -114,8 +115,8 @@ class AgentEnrollRequest(BaseModel):
     os_type: str = "linux"
     os_version: str = ""
     agent_version: str = APP_VERSION
-    watched_paths: list[str] | None = None
-    exclusions: list[str] | None = None
+    watched_paths: list[str] | None = Field(default=None, max_length=64)
+    exclusions: list[str] | None = Field(default=None, max_length=64)
     realtime: bool | None = None
     log_file: str | None = None
 
@@ -143,7 +144,7 @@ class FimFileItem(BaseModel):
 class FimReportRequest(BaseModel):
     machine_id: int
     mode: str = "scan"  # baseline | scan | realtime
-    files: list[FimFileItem] = Field(default_factory=list)
+    files: list[FimFileItem] = Field(default_factory=list, max_length=5000)
 
 
 class CommandCompleteRequest(BaseModel):
@@ -156,7 +157,7 @@ class LogIngestRequest(BaseModel):
     machine_id: int | None = None
     source_ip: str = ""
     category: str = "auth"
-    lines: list[str] = Field(default_factory=list)
+    lines: list[str] = Field(default_factory=list, max_length=500)
 
 
 class QueueCommandRequest(BaseModel):
@@ -309,14 +310,24 @@ def revoke_token(token_id: int) -> dict[str, Any]:
 # ---------- Agent API ----------
 @app.post("/api/agents/enroll")
 def enroll_agent(req: AgentEnrollRequest, request: Request) -> dict[str, Any]:
-    tok = db.get_enrollment_token(req.token.strip())
+    token_value = req.token.strip()
+    tok = db.get_enrollment_token(token_value)
     if not tok:
+        raise HTTPException(status_code=401, detail="Clé d'enrôlement invalide")
+    expected_sig = compute_hmac(token_value)
+    if not hmac.compare_digest(str(tok.get("hmac_sig") or ""), expected_sig):
         raise HTTPException(status_code=401, detail="Clé d'enrôlement invalide")
     if tok["revoked"]:
         raise HTTPException(status_code=403, detail="Clé d'enrôlement révoquée")
+    if tok.get("used_at"):
+        raise HTTPException(status_code=403, detail="Clé d'enrôlement déjà utilisée")
     exp = parse_iso(tok["expires_at"])
     if exp and datetime.now(timezone.utc) > exp:
         raise HTTPException(status_code=403, detail="Clé d'enrôlement expirée")
+    consumed = db.consume_enrollment_token(token_value)
+    if not consumed:
+        raise HTTPException(status_code=403, detail="Clé d'enrôlement déjà utilisée")
+    tok = consumed
 
     client_ip = req.ip_address or (request.client.host if request.client else "127.0.0.1")
     name = (req.name or tok["machine_name"] or req.hostname).strip()
@@ -339,7 +350,6 @@ def enroll_agent(req: AgentEnrollRequest, request: Request) -> dict[str, Any]:
         realtime=realtime,
         log_file=log_file,
     )
-    db.mark_token_used(req.token.strip())
     db.add_event(
         machine_id=machine["id"],
         machine_name=machine["name"],

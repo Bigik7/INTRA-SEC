@@ -321,6 +321,24 @@ class Database:
         with self.connect() as conn:
             conn.execute("UPDATE enrollment_tokens SET used_at = ? WHERE token = ?", (utc_now_iso(), token))
 
+    def consume_enrollment_token(self, token: str) -> dict[str, Any] | None:
+        """Mark an unused token as used and return it. Returns None if missing or already used."""
+        now = utc_now_iso()
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM enrollment_tokens WHERE token = ?", (token,)).fetchone()
+            if not row:
+                return None
+            if row["used_at"]:
+                return None
+            cur = conn.execute(
+                "UPDATE enrollment_tokens SET used_at = ? WHERE token = ? AND used_at IS NULL",
+                (now, token),
+            )
+            if cur.rowcount != 1:
+                return None
+            updated = conn.execute("SELECT * FROM enrollment_tokens WHERE token = ?", (token,)).fetchone()
+            return self._row_to_token(updated) if updated else None
+
     def revoke_token(self, token_id: int) -> bool:
         with self.connect() as conn:
             cur = conn.execute("UPDATE enrollment_tokens SET revoked = 1 WHERE id = ?", (token_id,))

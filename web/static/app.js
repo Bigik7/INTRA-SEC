@@ -40,10 +40,6 @@ async function api(path, opts = {}) {
     headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
     ...opts,
   });
-  if (res.status === 401) {
-    location.href = "/login";
-    throw new Error("Authentification requise");
-  }
   if (!res.ok) {
     let detail = res.statusText;
     try {
@@ -139,7 +135,7 @@ function renderViewer() {
   setText("sidebar-user-role", role);
   setText("sidebar-user-avatar", initials);
   setText("topbar-user-name", name);
-  setText("topbar-user-role", viewer && viewer.verified ? viewer.role : "Non connecté");
+  setText("topbar-user-role", viewer && viewer.simulated ? "Aperçu local" : (viewer && viewer.verified ? "Grok Bot" : "Non connecté"));
   setText("topbar-user-avatar", initials);
 }
 

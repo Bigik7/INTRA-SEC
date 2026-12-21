@@ -34,7 +34,7 @@ Ouvrez ensuite l’interface web dans votre navigateur : **`http://127.0.0.1:909
 
 Le serveur écoute `0.0.0.0` et respecte la variable d’environnement **`PORT`** (défaut `9092`). Derrière un reverse-proxy HTTPS, les installateurs `/install.sh` et `/install.ps1` dérivent l’URL publique depuis `PUBLIC_BASE_URL`, puis `X-Forwarded-Host` / `X-Forwarded-Proto`.
 
-Le tableau de bord est protégé par `INTEGRASEC_DASHBOARD_PASSWORD`. Les installateurs et les API agents restent joignables sans cookie, authentifiés par les clés HMAC d’enrôlement. En local, un mot de passe est généré dans `data/.dashboard_password`.
+En publication Grok Build, le tableau de bord est protégé par la connexion Grok Bot. Les installateurs et les API agents restent joignables, authentifiés par les clés HMAC d’enrôlement. En local, une identité simulée (`Dev Viewer`) permet d’ouvrir la console.
 
 ### Avec Docker (sur VM 2 — `192.168.20.10`)
 

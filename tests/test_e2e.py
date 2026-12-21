@@ -12,7 +12,6 @@ Tests against a live running IntegraSec server (default http://127.0.0.1:9092):
 """
 from __future__ import annotations
 
-import http.cookiejar
 import http.server
 import json
 import os
@@ -31,33 +30,6 @@ from pathlib import Path
 BASE_URL = os.environ.get("INTEGRASEC_TEST_URL", "http://127.0.0.1:9092")
 SYSLOG_PORT = int(os.environ.get("INTEGRASEC_SYSLOG_PORT", "5140"))
 AGENT_SCRIPT = Path(__file__).resolve().parent.parent / "agent" / "integrasec_agent.py"
-ROOT_DIR = Path(__file__).resolve().parent.parent
-COOKIE_JAR = http.cookiejar.CookieJar()
-OPENER = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(COOKIE_JAR))
-
-
-def dashboard_password() -> str:
-    env = (os.environ.get("INTEGRASEC_DASHBOARD_PASSWORD") or "").strip()
-    if env:
-        return env
-    secret_file = ROOT_DIR / "data" / ".dashboard_password"
-    if secret_file.exists():
-        return secret_file.read_text(encoding="utf-8").strip()
-    raise RuntimeError("Mot de passe tableau de bord introuvable pour les tests locaux")
-
-
-def login_dashboard() -> None:
-    payload = urllib.parse.urlencode({"password": dashboard_password()}).encode("utf-8")
-    req = urllib.request.Request(
-        f"{BASE_URL}/login",
-        data=payload,
-        headers={"Content-Type": "application/x-www-form-urlencoded", "Origin": BASE_URL},
-        method="POST",
-    )
-    with OPENER.open(req, timeout=10) as resp:
-        assert resp.status == 200
-        body = resp.read().decode("utf-8")
-        assert "Vue d’ensemble" in body or "IntegraSec" in body
 
 
 def api_req(method: str, path: str, body: dict | None = None) -> dict | list:
@@ -65,10 +37,10 @@ def api_req(method: str, path: str, body: dict | None = None) -> dict | list:
     req = urllib.request.Request(
         f"{BASE_URL}{path}",
         data=data,
-        headers={"Content-Type": "application/json", "Origin": BASE_URL},
+        headers={"Content-Type": "application/json"},
         method=method,
     )
-    with OPENER.open(req, timeout=10) as resp:
+    with urllib.request.urlopen(req, timeout=10) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -118,16 +90,10 @@ def wait_until(predicate, timeout: float = 15.0, interval: float = 0.4):
 def main() -> None:
     print("=== IntegraSec End-to-End Real Test Suite ===")
 
-    # 0. Health check stays public; dashboard APIs require a session
-    health = json.loads(urllib.request.urlopen(f"{BASE_URL}/api/health", timeout=10).read().decode("utf-8"))
+    # 0. Health check
+    health = api_req("GET", "/api/health")
     assert health["status"] == "ok", f"Health failed: {health}"
-    try:
-        urllib.request.urlopen(f"{BASE_URL}/api/summary", timeout=5)
-        raise AssertionError("Dashboard API should reject unauthenticated requests")
-    except urllib.error.HTTPError as exc:
-        assert exc.code == 401, f"Expected 401 for unauthenticated dashboard API, got {exc.code}"
-    login_dashboard()
-    print(f"[PASS] 0. Server healthy and dashboard session opened: {health}")
+    print(f"[PASS] 0. Server healthy: {health}")
 
     # Start real local webhook receiver to test Shuffle SOAR delivery
     webhook = WebhookCaptureServer()
@@ -307,7 +273,7 @@ def main() -> None:
             script = r.read().decode("utf-8")
             assert "https://intra-sec.apps.grok.bot" in script, script[:200]
         for endpoint in (f"/download/config/{tok['token']}", "/api/machines/export.csv"):
-            with OPENER.open(f"{BASE_URL}{endpoint}", timeout=5) as r:
+            with urllib.request.urlopen(f"{BASE_URL}{endpoint}", timeout=5) as r:
                 assert r.status == 200 and len(r.read()) > 50, f"Endpoint {endpoint} failed"
         print("[PASS] 8. Dynamic installers (/install.sh, /install.ps1, /download/agent.py, YAML, CSV) verified!")
         print("=== ALL END-TO-END TESTS PASSED (8/8) ===")

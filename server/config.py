@@ -13,7 +13,7 @@ def _default_data_dir() -> Path:
     if explicit:
         return Path(explicit)
     # Published hosts wipe local disk on restart; keep SQLite on a writable path.
-    if (os.environ.get("CURSOR_APP_ID") or "").strip():
+    if (os.environ.get("CURSOR_APP_ID") or "").strip() or (os.environ.get("VERCEL") or "").strip():
         return Path("/tmp/integrasec-data")
     return BASE_DIR / "data"
 
@@ -37,8 +37,8 @@ def _load_secret_key(data_dir: Path) -> str:
         if stored:
             return stored
     generated = secrets.token_hex(32)
-    secret_path.write_text(generated + "\n", encoding="utf-8")
     try:
+        secret_path.write_text(generated + "\n", encoding="utf-8")
         os.chmod(secret_path, 0o600)
     except OSError:
         pass
@@ -46,7 +46,11 @@ def _load_secret_key(data_dir: Path) -> str:
 
 
 DATA_DIR = _default_data_dir()
-DATA_DIR.mkdir(parents=True, exist_ok=True)
+try:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+except OSError:
+    DATA_DIR = Path("/tmp/integrasec-data")
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 DB_PATH = Path(os.environ.get("INTEGRASEC_DB_PATH", str(DATA_DIR / "integrasec.db")))
 HOST = os.environ.get("INTEGRASEC_HOST", "0.0.0.0")

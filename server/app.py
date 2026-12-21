@@ -208,7 +208,7 @@ async def login_submit(request: Request):
     if not password_configured():
         return login_page(configured=False)
     raw = (await request.body()).decode("utf-8", errors="replace")
-    password = (parse_qs(raw).get("password") or [""])[0]
+    password = (parse_qs(raw).get("password") or [""])[0].strip()
     if not verify_password(password):
         return login_page("Mot de passe incorrect.")
     response = RedirectResponse("/", status_code=303)

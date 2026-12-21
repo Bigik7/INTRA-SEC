@@ -30,8 +30,8 @@ def _persist_secret(path: Path) -> str:
         if stored:
             return stored
     value = secrets.token_urlsafe(32)
-    path.write_text(value + "\n", encoding="utf-8")
     try:
+        path.write_text(value + "\n", encoding="utf-8")
         os.chmod(path, 0o600)
     except OSError:
         pass
@@ -48,18 +48,37 @@ def dashboard_password() -> str:
 
 
 def session_secret() -> str:
-    return _persist_secret(DATA_DIR / ".session_secret")
+    """Return a signing key shared by every serverless instance.
+
+    Prefer SESSION_SECRET when set. Otherwise derive the key from the dashboard
+    password so instances do not depend on a local .session_secret file.
+    """
+    explicit = (os.environ.get("SESSION_SECRET") or "").strip()
+    if explicit:
+        return explicit
+    password = dashboard_password()
+    material = password or "integrasec-unconfigured-dashboard"
+    return hmac.new(
+        material.encode("utf-8"),
+        b"integrasec-dashboard-session-v1",
+        hashlib.sha256,
+    ).hexdigest()
 
 
 def password_configured() -> bool:
     return bool(dashboard_password())
 
 
+def _digest(value: str) -> bytes:
+    return hashlib.sha256(value.encode("utf-8")).digest()
+
+
 def verify_password(candidate: str) -> bool:
     expected = dashboard_password()
     if not expected:
         return False
-    return hmac.compare_digest(candidate.encode("utf-8"), expected.encode("utf-8"))
+    submitted = (candidate or "").strip()
+    return hmac.compare_digest(_digest(submitted), _digest(expected))
 
 
 def issue_session_token() -> str:
@@ -126,8 +145,21 @@ def same_origin_write(request: Request) -> bool:
     if origin == "null":
         return False
     parsed = urlparse(origin)
-    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
-    return parsed.netloc == host
+    candidates = {
+        (request.headers.get("x-forwarded-host") or "").split(",")[0].strip(),
+        (request.headers.get("host") or "").split(",")[0].strip(),
+        (request.url.hostname or "").strip(),
+    }
+    public = (os.environ.get("PUBLIC_BASE_URL") or "").strip()
+    if public:
+        candidates.add(urlparse(public).netloc)
+    candidates.discard("")
+    if parsed.netloc in candidates:
+        return True
+    # Published proxies expose the provider Host, while the browser Origin is the public app host.
+    if _published() and parsed.scheme == "https" and parsed.netloc.endswith(".apps.grok.bot"):
+        return True
+    return False
 
 
 def path_is_public(path: str, has_agent_key: bool) -> bool:
